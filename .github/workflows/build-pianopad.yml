@@ -1,0 +1,51 @@
+name: Build PianoPad
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ipad/**'
+      - 'app/src/main/res/raw/**'
+      - 'app/src/main/res/drawable-nodpi/**'
+      - '.github/workflows/build-pianopad.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-device:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Build for iPadOS devices
+        run: |
+          xcodebuild -version
+          xcodebuild \
+            -project ipad/PianoPad.xcodeproj \
+            -scheme PianoPad \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/PianoPadBuild" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned app
+        run: |
+          mkdir -p "$RUNNER_TEMP/PianoPadPackage/Payload"
+          cd "$RUNNER_TEMP/PianoPadPackage"
+          ditto "$RUNNER_TEMP/PianoPadBuild/Build/Products/Release-iphoneos/PianoPad.app" Payload/PianoPad.app
+          test -x Payload/PianoPad.app/PianoPad
+          test -f Payload/PianoPad.app/hand_finger_5.png
+          test -f Payload/PianoPad.app/piano_83.wav
+          ditto -c -k --keepParent Payload PianoPad-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PianoPad-unsigned
+          path: ${{ runner.temp }}/PianoPadPackage/PianoPad-unsigned.ipa
+          if-no-files-found: error
