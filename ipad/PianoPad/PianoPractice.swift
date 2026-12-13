@@ -117,6 +117,8 @@ final class PianoPractice: ObservableObject {
     private var demoTask: Task<Void, Never>?
     private var demoStartedAt: TimeInterval = 0
     private var demoStartBeat = 0.0
+    private var fallStartedAt = ProcessInfo.processInfo.systemUptime
+    private var fallStartBeat = -1.0
     private var microphoneRequest = 0
     private var lastPitchFeedbackTime: TimeInterval = 0
     private var listeningStartedAt: TimeInterval = 0
@@ -139,10 +141,22 @@ final class PianoPractice: ObservableObject {
     private var songFinished = false
 
     func waterfallBeat() -> Double {
+        let now = ProcessInfo.processInfo.systemUptime
         if isDemonstrating {
-            return demoStartBeat + (ProcessInfo.processInfo.systemUptime - demoStartedAt) * Double(demoBPM) / 60
+            return demoStartBeat + (now - demoStartedAt) * Double(demoBPM) / 60
         }
-        return song.start(of: currentNote)
+        let target = song.start(of: currentNote)
+        guard mode == .follow, !completed, fallStartBeat < target else { return target }
+        let distance = target - fallStartBeat
+        let duration = min(0.85, distance * 60 / Double(song.tempo))
+        let elapsed = max(0, now - fallStartedAt)
+        if elapsed >= duration { return target }
+        return fallStartBeat + distance * elapsed / duration
+    }
+
+    private func startWaterfall(from beat: Double? = nil) {
+        fallStartBeat = beat ?? (song.start(of: currentNote) - 1)
+        fallStartedAt = ProcessInfo.processInfo.systemUptime
     }
 
     func selectSong(_ selected: PianoSong) {
@@ -168,6 +182,7 @@ final class PianoPractice: ObservableObject {
         stopDemo()
         songFinished = false
         cursor = 0
+        startWaterfall()
         correctNotes = 0
         scorePage = 0
         lastPitchFeedbackTime = 0
@@ -181,6 +196,7 @@ final class PianoPractice: ObservableObject {
         if mode == next { return }
         stopActivities()
         mode = next
+        if next == .follow { startWaterfall() }
         previewMIDI = nil
         feedback = next == .follow ? "照着高亮音符试弹" : "试听琴键并查看右手指法"
         feedbackTone = .neutral
@@ -212,6 +228,7 @@ final class PianoPractice: ObservableObject {
         stopDemo()
         songFinished = false
         cursor = index
+        startWaterfall()
         previewMIDI = nil
         followCurrentMeasure()
         detectedMIDI = nil
@@ -268,6 +285,7 @@ final class PianoPractice: ObservableObject {
             self.listeningStartedAt = ProcessInfo.processInfo.systemUptime
             self.lastPitchFeedbackTime = self.listeningStartedAt
             self.isListening = true
+            self.startWaterfall()
             self.feedback = "麦克风已开启 · 请单独弹一个琴键"
             self.feedbackTone = .listening
         }
@@ -354,6 +372,7 @@ final class PianoPractice: ObservableObject {
         demoTask = nil
         audio.stopPlayback()
         isDemonstrating = false
+        if !completed { startWaterfall() }
         if showFeedback { feedback = "示范已暂停，可以继续跟弹" }
     }
 
@@ -388,7 +407,9 @@ final class PianoPractice: ObservableObject {
         lastNoteWasCorrect = true
         correctNotes += 1
         if cursor + 1 < song.notes.count {
+            let previousBeat = waterfallBeat()
             cursor += 1
+            startWaterfall(from: previousBeat)
             followCurrentMeasure()
             feedback = "正确 ✓   \(PianoPitch.name(midi))   下一音 \(PianoPitch.name(currentNote.midi))"
             feedbackTone = .correct

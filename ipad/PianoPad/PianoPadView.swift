@@ -44,12 +44,9 @@ struct PianoPadView: View {
                     .frame(height: scoreHeight)
                     .background(PianoStyle.card)
 
-                    if practice.isDemonstrating {
-                        TimelineView(.animation) { _ in
-                            NoteWaterfall(practice: practice)
-                        }
-                    } else {
-                        NoteWaterfall(practice: practice)
+                    let pausesWaterfall = scenePhase != .active || practice.completed || practice.mode == .fingering
+                    TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: pausesWaterfall)) { _ in
+                        NoteWaterfall(practice: practice, beat: practice.waterfallBeat())
                     }
 
                     KeyboardView(practice: practice)
@@ -278,10 +275,10 @@ struct PianoPadView: View {
 }
 
 private struct NoteWaterfall: View {
-    let practice: PianoPractice
+    @ObservedObject var practice: PianoPractice
+    let beat: Double
 
     var body: some View {
-        let beat = practice.waterfallBeat()
         let active = practice.completed ? nil : practice.currentNote
         let isDemonstrating = practice.isDemonstrating
         let mode = practice.isListening ? "真琴跟弹" : isDemonstrating ? "示范播放" :
@@ -319,7 +316,8 @@ private struct NoteWaterfall: View {
                     let noteBeat = song.start(of: note)
                     let bottom = size.height - CGFloat(noteBeat - beat) * beatHeight
                     let blockHeight = max(8, CGFloat(note.beats) * beatHeight - 4)
-                    if bottom <= 0 || bottom - blockHeight >= size.height { continue }
+                    if bottom <= 0 { break }
+                    if bottom - blockHeight >= size.height { continue }
                     let x = (CGFloat(PianoPitch.staffStep(note.midi)) + (PianoPitch.isBlack(note.midi) ? 0.5 : 0)) * laneWidth
                     let inset: CGFloat = PianoPitch.isBlack(note.midi) ? 0.22 : 0.16
                     let block = CGRect(x: x + laneWidth * inset, y: bottom - blockHeight,
