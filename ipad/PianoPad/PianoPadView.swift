@@ -380,8 +380,8 @@ private struct ScoreNotation: View {
             let width = geometry.size.width
             let height = geometry.size.height
             let measureWidth = max(1, width - 80) / CGFloat(lastVisibleMeasure - firstMeasure + 1)
-            let lineGap = min(13, max(5, height * 0.085))
-            let top = (height - 6 * lineGap) / 2
+            let lineGap = min(13, max(4, (height - 10) / 11))
+            let top = (height - 2.5 * lineGap) / 2
             let bottom = top + 4 * lineGap
 
             ZStack {
@@ -439,51 +439,59 @@ private struct ScoreNotation: View {
         let ink = isCurrent ? PianoStyle.green : PianoStyle.ink
         let head = gap * 1.23
         let buttonWidth = min(36, measureWidth / beatsPerMeasure)
+        let boxTop = max(0, top - gap * 4.8)
+        let boxBottom = bottom + gap * 2.8
+        let headY = y - boxTop
+        let pointsDown = step >= 6
+        let direction: CGFloat = pointsDown ? 1 : -1
+        let stemX = buttonWidth / 2 - direction * head * 0.44
+        let stemEnd = headY + direction * 2.6 * gap
 
         return Button {
             practice.seek(to: note.id)
         } label: {
             ZStack(alignment: .top) {
                 RoundedRectangle(cornerRadius: 6).fill(isCurrent ? PianoStyle.mint : .clear)
-                let center = y - top + 8
                 if step == 0 {
                     Rectangle().fill(ink).frame(width: head * 1.55, height: 1)
-                        .position(x: buttonWidth / 2, y: center)
+                        .position(x: buttonWidth / 2, y: headY)
+                }
+                if step >= 12 {
+                    Rectangle().fill(ink).frame(width: head * 1.55, height: 1)
+                        .position(x: buttonWidth / 2, y: top - gap - boxTop)
                 }
                 if note.beats < 4 {
                     Rectangle().fill(ink).frame(width: 1.4, height: 2.6 * gap)
-                        .position(x: buttonWidth / 2 + head * 0.44, y: center - 1.3 * gap)
+                        .position(x: stemX, y: (headY + stemEnd) / 2)
                 }
                 if note.beats < 0.76 {
                     Path { path in
-                        let stem = buttonWidth / 2 + head * 0.44
-                        let start = center - 2.6 * gap
-                        path.move(to: CGPoint(x: stem, y: start))
-                        path.addQuadCurve(to: CGPoint(x: stem + gap * 0.55, y: start + gap),
-                                          control: CGPoint(x: stem + gap * 0.73, y: start + gap * 0.45))
+                        path.move(to: CGPoint(x: stemX, y: stemEnd))
+                        path.addQuadCurve(to: CGPoint(x: stemX + gap * 0.55, y: stemEnd - direction * gap),
+                                          control: CGPoint(x: stemX + gap * 0.73, y: stemEnd - direction * gap * 0.45))
                     }
                     .stroke(ink, lineWidth: 1.3)
                 }
                 if PianoPitch.isBlack(note.midi) {
                     Text("♯").font(.system(size: gap * 0.95)).foregroundStyle(ink)
-                        .position(x: buttonWidth / 2 - head, y: center)
+                        .position(x: buttonWidth / 2 - head, y: headY)
                 }
                 Ellipse()
                     .fill(note.beats < 1.75 ? ink : (isCurrent ? PianoStyle.mint : PianoStyle.card))
                     .overlay(Ellipse().strokeBorder(ink, lineWidth: note.beats >= 1.75 ? 1.4 : 0))
                     .frame(width: head, height: gap * 0.79)
                     .rotationEffect(.degrees(-17))
-                    .position(x: buttonWidth / 2, y: center)
+                    .position(x: buttonWidth / 2, y: headY)
                 Text("\(note.finger)")
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
                     .foregroundStyle(ink)
-                    .position(x: buttonWidth / 2, y: 8 + gap * 6.5)
+                    .position(x: buttonWidth / 2, y: bottom + gap * 2 - boxTop)
             }
-            .frame(width: buttonWidth, height: 14 + gap * 7)
+            .frame(width: buttonWidth, height: boxBottom - boxTop)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .position(x: x, y: top - 1 + gap * 3.5)
+        .position(x: x, y: (boxTop + boxBottom) / 2)
         .accessibilityLabel("\(PianoPitch.name(note.midi))，右手 \(note.finger) 指，第 \(note.id + 1) 个音")
         .accessibilityHint("双击跳转到此音符")
     }
