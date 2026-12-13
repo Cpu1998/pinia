@@ -580,7 +580,11 @@ private struct MicrophoneMeter: View {
     private let segments = 12
 
     private var activeSegments: Int {
-        Int(min(1, max(0, (20 * log10(max(level, 0.0001)) + 54) / 42)) * Double(segments))
+        let amplitude: Double = max(level, 0.0001)
+        let decibels: Double = 20.0 * log10(amplitude)
+        let fraction: Double = (decibels + 54.0) / 42.0
+        let clampedFraction: Double = min(1.0, max(0.0, fraction))
+        return Int(clampedFraction * Double(segments))
     }
 
     var body: some View {
