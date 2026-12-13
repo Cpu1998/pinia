@@ -1,5 +1,7 @@
+import AVFoundation
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 private enum PianoStyle {
     static let paper = Color(hex: 0xF5F3EB)
@@ -16,338 +18,343 @@ private enum PianoStyle {
 
 struct PianoPadView: View {
     @ObservedObject var practice: PianoPractice
-    private var selectedSongID: Int { practice.song.id }
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var showsHand = false
+    @State private var showsImporter = false
+    @State private var importError: String?
 
     var body: some View {
-        NavigationSplitView {
-            songSidebar
-                .navigationSplitViewColumnWidth(min: 250, ideal: 290, max: 340)
-        } detail: {
-            workspace
-                .background(PianoStyle.paper)
+        GeometryReader { geometry in
+            let compact = geometry.size.width < 660
+            let height = geometry.size.height
+            let scoreHeight = min(268, max(110, height * 0.28))
+            let keyHeight = min(220, max(73, height * (compact ? 0.17 : 0.22)))
+
+            VStack(spacing: 0) {
+                toolbar(compact: compact)
+                    .frame(height: height < 450 ? 48 : 62)
+
+                VStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        scoreBar
+                        Divider()
+                        ScoreNotation(practice: practice)
+                            .clipped()
+                    }
+                    .frame(height: scoreHeight)
+                    .background(PianoStyle.card)
+
+                    if practice.isDemonstrating {
+                        TimelineView(.animation) { _ in
+                            NoteWaterfall(practice: practice)
+                        }
+                    } else {
+                        NoteWaterfall(practice: practice)
+                    }
+
+                    KeyboardView(practice: practice)
+                        .frame(height: keyHeight)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(PianoStyle.line).allowsHitTesting(false))
+
+                statusBar
+                    .frame(height: height < 450 ? 34 : 45)
+            }
+            .padding(.horizontal, compact ? 9 : 20)
+            .onChange(of: compact, initial: true) { _, compact in
+                practice.setMeasuresPerPage(compact ? 2 : 4)
+            }
         }
-        .navigationSplitViewStyle(.balanced)
+        .background(PianoStyle.paper.ignoresSafeArea())
+        .statusBarHidden(true)
+        .persistentSystemOverlays(.hidden)
         .tint(PianoStyle.green)
+        .fileImporter(isPresented: $showsImporter,
+                      allowedContentTypes: [UTType(filenameExtension: "mid") ?? .data,
+                                            UTType(filenameExtension: "midi") ?? .data]) { result in
+            do { try practice.importSong(from: result.get()) }
+            catch { importError = error.localizedDescription }
+        }
+        .alert("无法导入琴谱", isPresented: Binding(
+            get: { importError != nil }, set: { if !$0 { importError = nil } }
+        )) {
+            Button("好", role: .cancel) { importError = nil }
+        } message: {
+            Text(importError ?? "")
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { practice.suspend() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notification in
+            if notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
+                practice.suspend()
+            }
+        }
     }
 
-    private var songSidebar: some View {
-        List(PianoSong.library) { song in
-            Button {
-                practice.selectSong(song)
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "music.note")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(selectedSongID == song.id ? PianoStyle.card : PianoStyle.green)
-                        .frame(width: 42, height: 42)
-                        .background(
-                            selectedSongID == song.id ? PianoStyle.green : PianoStyle.mint,
-                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        )
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(song.title)
-                            .font(.headline)
-                            .foregroundStyle(PianoStyle.ink)
-                        Text("\(song.measureCount) 小节 · \(song.tempo) BPM")
-                            .font(.subheadline)
-                            .foregroundStyle(PianoStyle.muted)
-                    }
-                    Spacer(minLength: 0)
-                    if selectedSongID == song.id {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(PianoStyle.green)
+    private func toolbar(compact: Bool) -> some View {
+        HStack(spacing: compact ? 6 : 12) {
+            if !compact {
+                Label("琴间", systemImage: "waveform")
+                    .font(.headline.bold())
+                Divider().frame(height: 28)
+            }
+
+            Menu {
+                Button {
+                    showsImporter = true
+                } label: {
+                    Label("导入 MIDI 琴谱", systemImage: "square.and.arrow.down")
+                }
+                Divider()
+                ForEach(PianoSong.library + practice.importedSongs) { song in
+                    Button {
+                        practice.selectSong(song)
+                    } label: {
+                        if practice.song.id == song.id { Label(song.title, systemImage: "checkmark") }
+                        else { Text(song.title) }
                     }
                 }
-                .padding(.vertical, 6)
-                .contentShape(Rectangle())
+            } label: {
+                HStack(spacing: 5) {
+                    Text(practice.song.title)
+                        .font(.system(size: compact ? 17 : 24, weight: .bold))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                }
+                .frame(minHeight: 44)
+            }
+            .accessibilityLabel("练习曲目，\(practice.song.title)")
+
+            Spacer(minLength: 0)
+
+            Menu {
+                ForEach([0.6, 0.8, 1.0, 1.2], id: \.self) { speed in
+                    let bpm = Int((Double(practice.song.tempo) * speed).rounded())
+                    Button {
+                        practice.setDemoBPM(bpm)
+                    } label: {
+                        if bpm == practice.demoBPM { Label("\(bpm) BPM", systemImage: "checkmark") }
+                        else { Text("\(bpm) BPM") }
+                    }
+                }
+                Divider()
+                Button(practice.followsScore ? "关闭自动翻谱" : "开启自动翻谱") {
+                    practice.toggleFollowScore()
+                }
+                Button(practice.mode == .fingering ? "切回跟弹模式" : "查看右手指法") {
+                    practice.setMode(practice.mode == .fingering ? .follow : .fingering)
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .frame(width: 38, height: 44)
+            }
+            .accessibilityLabel("示范速度和练习设置")
+
+            Button {
+                practice.reset()
+            } label: {
+                Image(systemName: "arrow.counterclockwise")
+                    .frame(width: 38, height: 44)
             }
             .buttonStyle(.plain)
-            .listRowBackground(Color.clear)
-        }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(PianoStyle.paper)
-        .navigationTitle("琴间")
-        .navigationBarTitleDisplayMode(.large)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            sidebarFooter
-        }
-    }
+            .accessibilityLabel("重新开始")
 
-    private var sidebarFooter: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("一台 iPad 就能开始练习", systemImage: "ipad.gen2")
-                .font(.headline)
-                .foregroundStyle(PianoStyle.ink)
-            Text("触屏钢琴 · 读谱跟弹 · 真实钢琴听音")
-                .font(.subheadline)
-                .foregroundStyle(PianoStyle.muted)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(PianoStyle.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .padding(14)
-    }
-
-    private var workspace: some View {
-        GeometryReader { geometry in
-            ScrollView(.vertical) {
-                Group {
-                    if geometry.size.width < 850 {
-                        VStack(alignment: .leading, spacing: 20) {
-                            scorePanel
-                            instrumentPanel
-                        }
-                    } else {
-                        HStack(alignment: .top, spacing: 20) {
-                            scorePanel
-                                .frame(maxWidth: .infinity, alignment: .topLeading)
-                            instrumentPanel
-                                .frame(maxWidth: .infinity, alignment: .topLeading)
-                        }
-                    }
-                }
-                .frame(maxWidth: 1_260, alignment: .top)
-                .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .top)
-                .padding(.horizontal, 22)
-                .padding(.vertical, 20)
-            }
-            .scrollIndicators(.visible)
-        }
-    }
-
-    private var scorePanel: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(practice.song.title)
-                        .font(.system(size: 29, weight: .bold, design: .rounded))
-                        .foregroundStyle(PianoStyle.ink)
-                    Text("右手入门 · \(practice.song.meter)/4 拍 · ♩ \(practice.song.tempo) BPM")
-                        .font(.subheadline)
-                        .foregroundStyle(PianoStyle.muted)
-                }
-                Spacer(minLength: 8)
-                Menu {
-                    Button("重新开始", systemImage: "arrow.counterclockwise") { practice.selectSong(practice.song) }
-                    Button("上一页", systemImage: "chevron.left") { practice.moveScorePage(-1) }
-                        .disabled(practice.scorePage == 0)
-                    Button("下一页", systemImage: "chevron.right") { practice.moveScorePage(1) }
-                        .disabled(practice.scorePage + 2 >= practice.song.measureCount)
-                    Button("翻谱 \(practice.followsScore ? "关闭" : "开启")", systemImage: "book.pages") {
-                        practice.toggleFollowScore()
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.title2)
-                        .foregroundStyle(PianoStyle.green)
-                        .frame(width: 44, height: 44)
-                }
-                .accessibilityLabel("更多练习设置")
-            }
-
-            modePicker
-
-            HStack(spacing: 12) {
-                Circle()
-                    .fill(practice.feedbackTone.color)
-                    .frame(width: 9, height: 9)
-                Text(practice.feedback)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(practice.feedbackTone.color)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentTransition(.numericText())
-                if practice.isListening {
-                    MicrophoneMeter(level: practice.microphoneLevel)
-                        .frame(width: 120, height: 16)
-                        .accessibilityLabel("麦克风输入音量 \(Int(practice.microphoneLevel * 100))%")
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 13)
-            .background(PianoStyle.mint.opacity(0.68), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .accessibilityElement(children: .combine)
-
-            ScoreNotation(practice: practice)
-                .frame(height: min(geometryScoreHeight, 250))
-
-            HStack(alignment: .firstTextBaseline) {
-                Text("第 \(practice.cursor + 1) 个音")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(PianoStyle.ink)
-                Text(PianoPitch.name(practice.currentNote.midi))
-                    .font(.title3.monospaced().weight(.bold))
-                    .foregroundStyle(PianoStyle.green)
-                Spacer()
-                Text("\(practice.correctNotes) / \(practice.song.notes.count) 音")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(PianoStyle.muted)
-            }
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(PianoStyle.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(PianoStyle.line, lineWidth: 1))
-    }
-
-    private var geometryScoreHeight: CGFloat {
-        #if os(iOS)
-        210
-        #else
-        190
-        #endif
-    }
-
-    private var modePicker: some View {
-        HStack(spacing: 8) {
-            modeButton(title: "读谱跟弹", systemImage: "music.note.list", selected: practice.mode == .follow) {
-                practice.setMode(.follow)
-            }
-            modeButton(title: "看指法", systemImage: "hand.point.up.left", selected: practice.mode == .fingering) {
-                practice.setMode(.fingering)
-            }
-            Spacer(minLength: 0)
-            Text(practice.followsScore ? "自动翻谱" : "手动翻谱")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(PianoStyle.muted)
-                .padding(.horizontal, 11)
-                .padding(.vertical, 8)
-                .background(PianoStyle.paper, in: Capsule())
-        }
-    }
-
-    private func modeButton(
-        title: String,
-        systemImage: String,
-        selected: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(selected ? .white : PianoStyle.ink)
-                .padding(.horizontal, 15)
-                .padding(.vertical, 12)
-                .background(selected ? PianoStyle.forest : PianoStyle.paper,
-                            in: Capsule())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var instrumentPanel: some View {
-        VStack(alignment: .leading, spacing: 15) {
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("C4 — B5")
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
-                        .foregroundStyle(PianoStyle.ink)
-                    Text("两个八度 · 24 枚琴键")
-                        .font(.subheadline)
-                        .foregroundStyle(PianoStyle.muted)
-                }
-                Spacer()
-                Button {
-                    if practice.isListening {
-                        practice.stopListening()
-                    } else {
-                        practice.startListening()
-                    }
-                } label: {
-                    Label(
-                        practice.isListening ? "停止监听" : "检测真琴",
-                        systemImage: practice.isListening ? "stop.fill" : "waveform"
-                    )
+            Button {
+                if practice.isDemonstrating { practice.stopDemo(showFeedback: true) }
+                else { practice.startDemo() }
+            } label: {
+                Label(practice.isDemonstrating ? "暂停示范" : "播放示范",
+                      systemImage: practice.isDemonstrating ? "pause.fill" : "play.fill")
+                    .labelStyle(.titleAndIcon)
                     .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .padding(.horizontal, compact ? 7 : 11)
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                if practice.isListening { practice.stopListening(showFeedback: true) }
+                else { practice.startListening() }
+            } label: {
+                Label(practice.isListening ? "停止真琴" : "真琴跟弹",
+                      systemImage: practice.isListening ? "stop.fill" : "mic.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .padding(.horizontal, compact ? 8 : 14)
+                    .frame(minHeight: 44)
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 13)
                     .background(practice.isListening ? PianoStyle.red : PianoStyle.forest,
-                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("使用 iPad 麦克风逐音检测真实钢琴弹奏")
+                                in: RoundedRectangle(cornerRadius: 10))
             }
-
-            KeyboardView(practice: practice)
-                .frame(height: 210)
-
-            HStack(spacing: 16) {
-                handImage
-                    .frame(width: 116, height: 135)
-                    .background(PianoStyle.paper, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                VStack(alignment: .leading, spacing: 7) {
-                    Text("右手 · \(practice.displayedNote.finger) 指")
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(PianoStyle.ink)
-                    Text(PianoPitch.fingerName(practice.displayedNote.finger))
-                        .font(.headline)
-                        .foregroundStyle(PianoStyle.green)
-                    Text(PianoPitch.name(practice.displayedNote.midi))
-                        .font(.subheadline.monospaced().weight(.medium))
-                        .foregroundStyle(PianoStyle.muted)
-                }
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .background(PianoStyle.paper, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-
-            if practice.isListening {
-                HStack(spacing: 9) {
-                    Image(systemName: "mic.fill")
-                        .foregroundStyle(PianoStyle.green)
-                    Text(listeningHint)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(PianoStyle.muted)
-                    Spacer(minLength: 0)
-                    MicrophoneMeter(level: practice.microphoneLevel)
-                        .frame(width: 90, height: 13)
-                }
-                .accessibilityElement(children: .combine)
-            } else {
-                Text("点按琴谱音符可跳转 · 弹奏琴键可试听")
-                    .font(.subheadline)
-                    .foregroundStyle(PianoStyle.muted)
-                    .padding(.horizontal, 4)
-            }
+            .buttonStyle(.plain)
+            .disabled(practice.isRequestingMicrophone)
+            .accessibilityHint("使用 iPad 麦克风逐音识别真实钢琴")
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(PianoStyle.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(PianoStyle.line, lineWidth: 1))
+        .foregroundStyle(PianoStyle.ink)
     }
 
-    private var listeningHint: String {
-        if practice.microphoneLevel < 0.003 {
-            return "正在监听 · 尚未收到明显声音"
+    private var scoreBar: some View {
+        HStack(spacing: 4) {
+            Text("五线谱").font(.subheadline.weight(.semibold))
+            Spacer()
+            Button {
+                practice.moveScorePage(-1)
+            } label: {
+                Image(systemName: "chevron.left").frame(width: 34, height: 32)
+            }
+            .disabled(practice.scorePage == 0)
+            .accessibilityLabel("上一页")
+            Text("\(practice.scorePage + 1)–\(min(practice.scorePage + practice.measuresPerPage, practice.song.measureCount)) / \(practice.song.measureCount) 小节")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(PianoStyle.muted)
+            Button {
+                practice.moveScorePage(1)
+            } label: {
+                Image(systemName: "chevron.right").frame(width: 34, height: 32)
+            }
+            .disabled(practice.scorePage + practice.measuresPerPage >= practice.song.measureCount)
+            .accessibilityLabel("下一页")
         }
-        if practice.microphoneLevel < 0.02 {
-            return "收到较轻声音 · 靠近钢琴再弹一个键"
+        .padding(.leading, 14)
+        .padding(.trailing, 4)
+    }
+
+    private var statusBar: some View {
+        HStack(spacing: 8) {
+            if !practice.completed {
+                if practice.mode == .fingering {
+                    Button {
+                        showsHand.toggle()
+                    } label: {
+                        handImage.frame(width: 35, height: 32)
+                    }
+                    .buttonStyle(.plain)
+                    .popover(isPresented: $showsHand) {
+                        VStack {
+                            handImage.frame(width: 120, height: 138)
+                            Text(PianoPitch.fingerName(practice.displayedNote.finger)).font(.headline)
+                        }
+                        .padding()
+                    }
+                }
+                Text("\(PianoPitch.name(practice.displayedNote.midi)) · \(practice.displayedNote.finger) 指")
+                    .font(.caption.monospaced().weight(.semibold))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 4)
+                    .background(PianoStyle.mint, in: RoundedRectangle(cornerRadius: 5))
+            }
+            Text(practice.feedback)
+                .font(.caption)
+                .foregroundStyle(practice.feedbackTone.color)
+                .lineLimit(1)
+                .layoutPriority(1)
+            Spacer(minLength: 0)
+            if practice.isListening {
+                MicrophoneMeter(level: practice.microphoneLevel)
+                    .frame(width: 66, height: 7)
+                    .accessibilityLabel("麦克风输入音量")
+            }
+            Text("\(practice.progress) / \(practice.song.notes.count) 音")
+                .font(.caption.monospacedDigit())
+                .lineLimit(1)
         }
-        return "已收到声音 · 正在识别音高"
+        .foregroundStyle(PianoStyle.muted)
     }
 
     private var handImage: some View {
         Group {
-            if let uiImage = UIImage(
-                contentsOfFile: Bundle.pianoResources.url(forResource: "hand_finger_\(practice.displayedNote.finger)",
-                                               withExtension: "png")?.path ?? ""
-            ) {
-                Image(uiImage: uiImage)
-                    .resizable()
-                    .scaledToFit()
-                    .padding(4)
+            if let url = Bundle.pianoResources.url(forResource: "hand_finger_\(practice.displayedNote.finger)", withExtension: "png"),
+               let image = UIImage(contentsOfFile: url.path) {
+                Image(uiImage: image).resizable().scaledToFit()
             } else {
-                Image(systemName: "hand.point.up.left.fill")
-                    .resizable()
-                    .scaledToFit()
-                    .foregroundStyle(PianoStyle.green)
-                    .padding(22)
+                Image(systemName: "hand.point.up.left")
             }
         }
         .accessibilityLabel("右手 \(practice.displayedNote.finger) 指的手型示意")
+    }
+}
+
+private struct NoteWaterfall: View {
+    let practice: PianoPractice
+
+    var body: some View {
+        let beat = practice.waterfallBeat()
+        let active = practice.completed ? nil : practice.currentNote
+        let isDemonstrating = practice.isDemonstrating
+        let mode = practice.isListening ? "真琴跟弹" : isDemonstrating ? "示范播放" :
+            practice.mode == .fingering ? "指法模式" : "跟弹模式"
+        let song = practice.song
+        let notes = song.notes[(isDemonstrating ? max(0, practice.cursor - 1) : practice.cursor)...]
+
+        Canvas { context, size in
+            let laneWidth = size.width / 14
+            let beatHeight = max(11, (size.height - 31) / 5.2)
+            let activeLane = active.map {
+                CGFloat(PianoPitch.staffStep($0.midi)) + (PianoPitch.isBlack($0.midi) ? 0.5 : 0)
+            }
+            if let activeLane {
+                let lane = CGRect(x: activeLane * laneWidth, y: 0, width: laneWidth, height: size.height)
+                context.fill(Path(lane), with: .linearGradient(
+                    Gradient(colors: [.clear, PianoStyle.light.opacity(0.20)]),
+                    startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)
+                ))
+            }
+            var grid = Path()
+            for lane in 1..<14 {
+                let x = CGFloat(lane) * laneWidth
+                grid.move(to: CGPoint(x: x, y: 0))
+                grid.addLine(to: CGPoint(x: x, y: size.height))
+            }
+            for y in stride(from: size.height, through: 0, by: -max(16, beatHeight)) {
+                grid.move(to: CGPoint(x: 0, y: y))
+                grid.addLine(to: CGPoint(x: size.width, y: y))
+            }
+            context.stroke(grid, with: .color(.white.opacity(0.12)), lineWidth: 0.75)
+
+            if active != nil {
+                for note in notes {
+                    let noteBeat = song.start(of: note)
+                    let bottom = size.height - CGFloat(noteBeat - beat) * beatHeight
+                    let blockHeight = max(8, CGFloat(note.beats) * beatHeight - 4)
+                    if bottom <= 0 || bottom - blockHeight >= size.height { continue }
+                    let x = (CGFloat(PianoPitch.staffStep(note.midi)) + (PianoPitch.isBlack(note.midi) ? 0.5 : 0)) * laneWidth
+                    let inset: CGFloat = PianoPitch.isBlack(note.midi) ? 0.22 : 0.16
+                    let block = CGRect(x: x + laneWidth * inset, y: bottom - blockHeight,
+                                       width: laneWidth * (1 - 2 * inset), height: blockHeight)
+                    let color = note.id == active?.id ? Color(hex: 0xD7EFCB) : Color(hex: 0x8EC9A1)
+                    context.fill(Path(roundedRect: block, cornerRadius: 6), with: .color(color))
+                    if block.height >= 13 && block.width >= 19 {
+                        let label = Text(PianoPitch.name(note.midi))
+                            .font(.system(size: min(11, block.width / 2.6), weight: .bold, design: .monospaced))
+                            .foregroundColor(PianoStyle.ink)
+                        context.draw(label, at: CGPoint(x: block.midX, y: block.midY))
+                    }
+                }
+            }
+            let strike = CGRect(x: 0, y: max(0, size.height - 1), width: size.width, height: 1)
+            context.fill(Path(strike), with: .color(PianoStyle.light.opacity(0.5)))
+            if let activeLane {
+                let marker = CGRect(x: activeLane * laneWidth, y: max(0, size.height - 3), width: laneWidth, height: 3)
+                context.fill(Path(marker), with: .color(PianoStyle.light))
+            }
+        }
+        .background(Color(hex: 0x172F27))
+        .clipped()
+        .overlay(alignment: .top) {
+            HStack {
+                Text("音符瀑布").font(.subheadline.weight(.semibold))
+                Spacer()
+                Label(mode, systemImage: "circle.fill")
+                    .font(.caption2)
+            }
+            .foregroundStyle(Color(hex: 0xE4F0E1))
+            .padding(.horizontal, 14)
+            .padding(.top, 10)
+            .allowsHitTesting(false)
+        }
     }
 }
 
@@ -358,9 +365,13 @@ private struct ScoreNotation: View {
         practice.scorePage
     }
 
+    private var lastVisibleMeasure: Int {
+        min(firstMeasure + practice.measuresPerPage - 1, practice.song.measureCount - 1)
+    }
+
     private var visibleNotes: [PianoNote] {
         practice.song.notes.filter {
-            (firstMeasure...min(firstMeasure + 1, practice.song.measureCount - 1)).contains($0.measure)
+            (firstMeasure...lastVisibleMeasure).contains($0.measure)
         }
     }
 
@@ -368,9 +379,9 @@ private struct ScoreNotation: View {
         GeometryReader { geometry in
             let width = geometry.size.width
             let height = geometry.size.height
-            let measureWidth = (width - 80) / CGFloat(max(1, min(2, practice.song.measureCount - firstMeasure)))
-            let top = height * 0.29
-            let lineGap = height * 0.075
+            let measureWidth = max(1, width - 80) / CGFloat(lastVisibleMeasure - firstMeasure + 1)
+            let lineGap = min(13, max(5, height * 0.085))
+            let top = (height - 6 * lineGap) / 2
             let bottom = top + 4 * lineGap
 
             ZStack {
@@ -389,13 +400,12 @@ private struct ScoreNotation: View {
                     .foregroundStyle(PianoStyle.ink)
                     .position(x: 30, y: top + lineGap * 2.1)
 
-                Text("4\n4")
+                Text("\(practice.song.meter)\n\(practice.song.denominator)")
                     .font(.system(size: lineGap * 1.12, weight: .medium, design: .rounded))
                     .multilineTextAlignment(.center)
                     .foregroundStyle(PianoStyle.ink)
                     .position(x: 57, y: top + lineGap * 2.1)
 
-                let lastVisibleMeasure = min(firstMeasure + 1, practice.song.measureCount - 1)
                 Path { path in
                     for measure in firstMeasure...lastVisibleMeasure {
                         let x = 72 + CGFloat(measure - firstMeasure + 1) * measureWidth
@@ -406,61 +416,74 @@ private struct ScoreNotation: View {
                 .stroke(PianoStyle.muted, lineWidth: 1)
 
                 ForEach(visibleNotes) { note in
-                    noteButton(note, width: width, height: height, top: top, bottom: bottom, measureWidth: measureWidth)
+                    noteButton(note, top: top, bottom: bottom, gap: lineGap, measureWidth: measureWidth)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(PianoStyle.line, lineWidth: 1))
         }
         .accessibilityLabel("五线谱，当前音 \(PianoPitch.name(practice.currentNote.midi))")
     }
 
     private func noteButton(
         _ note: PianoNote,
-        width: CGFloat,
-        height: CGFloat,
         top: CGFloat,
         bottom: CGFloat,
+        gap: CGFloat,
         measureWidth: CGFloat
     ) -> some View {
-        let beatsPerMeasure = CGFloat(practice.song.meter)
+        let beatsPerMeasure = CGFloat(practice.song.measureBeats)
         let x = 72 + CGFloat(note.measure - firstMeasure) * measureWidth
-            + (CGFloat(note.beat) + 0.45) / beatsPerMeasure * measureWidth
+            + (0.06 + 0.88 * CGFloat(note.beat) / beatsPerMeasure) * measureWidth
         let step = PianoPitch.staffStep(note.midi)
-        let y = bottom + CGFloat(2 - step) * (height * 0.075 / 2)
-        let isCurrent = note.id == practice.cursor && practice.previewMIDI == nil
+        let y = bottom + CGFloat(2 - step) * gap / 2
+        let isCurrent = note.id == practice.cursor && !practice.completed
+        let ink = isCurrent ? PianoStyle.green : PianoStyle.ink
+        let head = gap * 1.23
+        let buttonWidth = min(36, measureWidth / beatsPerMeasure)
 
         return Button {
             practice.seek(to: note.id)
         } label: {
-            VStack(spacing: 1) {
-                Text("\(note.finger)")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                ZStack {
-                    if PianoPitch.staffStep(note.midi) == 0 {
-                        Rectangle()
-                            .fill(isCurrent ? PianoStyle.green : PianoStyle.ink)
-                            .frame(width: 20, height: 1)
-                    }
-                    Rectangle()
-                        .fill(isCurrent ? PianoStyle.green : PianoStyle.ink)
-                        .frame(width: 1.5, height: 27)
-                        .offset(x: 6, y: -12)
-                    Ellipse()
-                        .fill(isCurrent ? PianoStyle.green : PianoStyle.ink)
-                        .frame(width: 14, height: note.beats > 1 ? 9 : 10)
-                        .rotationEffect(.degrees(-17))
+            ZStack(alignment: .top) {
+                RoundedRectangle(cornerRadius: 6).fill(isCurrent ? PianoStyle.mint : .clear)
+                let center = y - top + 8
+                if step == 0 {
+                    Rectangle().fill(ink).frame(width: head * 1.55, height: 1)
+                        .position(x: buttonWidth / 2, y: center)
                 }
-                .frame(height: 32)
+                if note.beats < 4 {
+                    Rectangle().fill(ink).frame(width: 1.4, height: 2.6 * gap)
+                        .position(x: buttonWidth / 2 + head * 0.44, y: center - 1.3 * gap)
+                }
+                if note.beats < 0.76 {
+                    Path { path in
+                        let stem = buttonWidth / 2 + head * 0.44
+                        let start = center - 2.6 * gap
+                        path.move(to: CGPoint(x: stem, y: start))
+                        path.addQuadCurve(to: CGPoint(x: stem + gap * 0.55, y: start + gap),
+                                          control: CGPoint(x: stem + gap * 0.73, y: start + gap * 0.45))
+                    }
+                    .stroke(ink, lineWidth: 1.3)
+                }
+                if PianoPitch.isBlack(note.midi) {
+                    Text("♯").font(.system(size: gap * 0.95)).foregroundStyle(ink)
+                        .position(x: buttonWidth / 2 - head, y: center)
+                }
+                Ellipse()
+                    .fill(note.beats < 1.75 ? ink : (isCurrent ? PianoStyle.mint : PianoStyle.card))
+                    .overlay(Ellipse().strokeBorder(ink, lineWidth: note.beats >= 1.75 ? 1.4 : 0))
+                    .frame(width: head, height: gap * 0.79)
+                    .rotationEffect(.degrees(-17))
+                    .position(x: buttonWidth / 2, y: center)
+                Text("\(note.finger)")
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(ink)
+                    .position(x: buttonWidth / 2, y: 8 + gap * 6.5)
             }
-            .foregroundStyle(isCurrent ? PianoStyle.green : PianoStyle.ink)
-            .frame(width: 30, height: height * 0.8)
-            .background(isCurrent ? PianoStyle.mint : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .frame(width: buttonWidth, height: 14 + gap * 7)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .position(x: min(width - 18, max(18, x)), y: min(height - 8, max(8, y - 17)))
+        .position(x: x, y: top - 1 + gap * 3.5)
         .accessibilityLabel("\(PianoPitch.name(note.midi))，右手 \(note.finger) 指，第 \(note.id + 1) 个音")
         .accessibilityHint("双击跳转到此音符")
     }
@@ -490,21 +513,22 @@ private struct KeyboardView: View {
                         .zIndex(1)
                 }
             }
-            .background(PianoStyle.forest, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(PianoStyle.forest)
         }
+        .disabled(practice.isListening || practice.isRequestingMicrophone || practice.isDemonstrating)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("C4 到 B5，两组八度琴键")
     }
 
     private func key(_ pitch: Int, width: CGFloat, height: CGFloat, black: Bool) -> some View {
         let midi = firstMIDI + pitch
-        let current = midi == practice.currentNote.midi
+        let current = !practice.completed && midi == practice.currentNote.midi
         let detected = midi == practice.detectedMIDI
         let preview = midi == practice.previewMIDI
         let fill: Color = preview ? PianoStyle.green
-            : detected ? Color(hex: 0xF3BCAE)
+            : detected && !practice.lastNoteWasCorrect ? Color(hex: 0xF3BCAE)
             : current ? PianoStyle.light
+            : detected ? Color(hex: 0x9BD9B2)
             : black ? Color(hex: 0x253F36) : PianoStyle.card
 
         return Button {

@@ -18,9 +18,9 @@ struct PianoNote: Identifiable {
     let id: Int
     let midi: Int
     let finger: Int
-    let beats: Int
+    let beats: Double
     let measure: Int
-    let beat: Int
+    let beat: Double
 }
 
 struct PianoSong: Identifiable {
@@ -29,6 +29,9 @@ struct PianoSong: Identifiable {
     let tempo: Int
     let meter: Int
     let notes: [PianoNote]
+    var denominator = 4
+    var measureBeats: Double { Double(meter) * 4 / Double(denominator) }
+    func start(of note: PianoNote) -> Double { Double(note.measure) * measureBeats + note.beat }
 
     static let library = [
         makeSong(
@@ -72,9 +75,9 @@ struct PianoSong: Identifiable {
                     id: notes.count,
                     midi: 60 + semitone,
                     finger: finger,
-                    beats: duration,
+                    beats: Double(duration),
                     measure: measure,
-                    beat: beat
+                    beat: Double(beat)
                 ))
                 beat += duration
             }
@@ -92,6 +95,7 @@ final class PianoPractice: ObservableObject {
     }
 
     @Published private(set) var song = PianoSong.library[0]
+    @Published private(set) var importedSongs: [PianoSong] = MIDIImport.savedSongs()
     @Published private(set) var cursor = 0
     @Published private(set) var previewMIDI: Int?
     @Published private(set) var detectedMIDI: Int?
@@ -99,12 +103,21 @@ final class PianoPractice: ObservableObject {
     @Published private(set) var mode = Mode.follow
     @Published private(set) var followsScore = true
     @Published private(set) var scorePage = 0
-    @Published private(set) var feedback = "照着高亮音符试弹"
+    @Published private(set) var measuresPerPage = 2
+    @Published private(set) var feedback = "按高亮琴键开始跟弹"
     @Published private(set) var feedbackTone = FeedbackTone.neutral
     @Published private(set) var microphoneLevel = 0.0
     @Published private(set) var isListening = false
+    @Published private(set) var isRequestingMicrophone = false
+    @Published private(set) var isDemonstrating = false
+    @Published private(set) var demoBPM: Int = PianoSong.library[0].tempo
+    @Published private(set) var lastNoteWasCorrect = false
 
     private let audio = PianoAudio()
+    private var demoTask: Task<Void, Never>?
+    private var demoStartedAt: TimeInterval = 0
+    private var demoStartBeat = 0.0
+    private var microphoneRequest = 0
     private var lastPitchFeedbackTime: TimeInterval = 0
     private var listeningStartedAt: TimeInterval = 0
 
@@ -121,24 +134,52 @@ final class PianoPractice: ObservableObject {
         )
     }
     var displayedMIDI: Int { previewMIDI ?? currentNote.midi }
-    var completed: Bool { correctNotes == song.notes.count }
+    var completed: Bool { songFinished }
+    var progress: Int { completed ? song.notes.count : cursor }
+    private var songFinished = false
+
+    func waterfallBeat() -> Double {
+        if isDemonstrating {
+            return demoStartBeat + (ProcessInfo.processInfo.systemUptime - demoStartedAt) * Double(demoBPM) / 60
+        }
+        return song.start(of: currentNote)
+    }
 
     func selectSong(_ selected: PianoSong) {
-        stopListening()
+        stopActivities()
         song = selected
+        demoBPM = selected.tempo
+        reset()
+    }
+
+    func importSong(from url: URL) throws {
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        let data = try MIDIImport.readFile(url)
+        let title = url.deletingPathExtension().lastPathComponent
+        let id = (importedSongs.last?.id ?? PianoSong.library.count - 1) + 1
+        let imported = try MIDIImport.parse(data, id: id, title: title)
+        try MIDIImport.save(data, title: title)
+        importedSongs.append(imported)
+        selectSong(imported)
+    }
+
+    func reset() {
+        stopDemo()
+        songFinished = false
         cursor = 0
         correctNotes = 0
         scorePage = 0
         lastPitchFeedbackTime = 0
         detectedMIDI = nil
         previewMIDI = nil
-        feedback = "照着高亮音符试弹"
+        feedback = isListening ? "正在监听 · 请单独弹一个琴键" : "按高亮琴键开始跟弹"
         feedbackTone = .neutral
     }
 
     func setMode(_ next: Mode) {
         if mode == next { return }
-        stopListening()
+        stopActivities()
         mode = next
         previewMIDI = nil
         feedback = next == .follow ? "照着高亮音符试弹" : "试听琴键并查看右手指法"
@@ -147,24 +188,40 @@ final class PianoPractice: ObservableObject {
 
     func toggleFollowScore() {
         followsScore.toggle()
-        if followsScore { scorePage = currentNote.measure / 2 * 2 }
+        followCurrentMeasure()
+    }
+
+    func setMeasuresPerPage(_ count: Int) {
+        guard measuresPerPage != count else { return }
+        measuresPerPage = count
+        if followsScore { followCurrentMeasure() }
+        else { scorePage = scorePage / count * count }
+    }
+
+    private func followCurrentMeasure() {
+        if followsScore { scorePage = currentNote.measure / measuresPerPage * measuresPerPage }
     }
 
     func moveScorePage(_ delta: Int) {
-        let maximumPage = max(0, ((song.measureCount - 1) / 2) * 2)
-        scorePage = min(maximumPage, max(0, scorePage + delta * 2))
+        let maximumPage = (song.measureCount - 1) / measuresPerPage * measuresPerPage
+        scorePage = min(maximumPage, max(0, scorePage + delta * measuresPerPage))
+        followsScore = false
     }
     func seek(to index: Int) {
         guard song.notes.indices.contains(index) else { return }
+        stopDemo()
+        songFinished = false
         cursor = index
         previewMIDI = nil
-        if followsScore { scorePage = song.notes[index].measure / 2 * 2 }
+        followCurrentMeasure()
         detectedMIDI = nil
+        if !isListening && !isRequestingMicrophone { audio.play(currentNote.midi) }
         feedback = "跳到 \(PianoPitch.name(song.notes[index].midi))"
         feedbackTone = .neutral
     }
 
     func playKey(_ midi: Int) {
+        guard !isListening, !isRequestingMicrophone, !isDemonstrating else { return }
         audio.play(midi)
         if mode == .follow {
             evaluate(midi)
@@ -176,28 +233,37 @@ final class PianoPractice: ObservableObject {
     }
 
     func startListening() {
-        guard !isListening else { return }
+        guard !isListening, !isRequestingMicrophone else { return }
+        stopDemo()
         if mode != .follow { setMode(.follow) }
+        if completed { reset() }
+        detectedMIDI = nil
+        previewMIDI = nil
+        audio.stopPlayback()
+        microphoneRequest += 1
+        let request = microphoneRequest
+        isRequestingMicrophone = true
 
         audio.startListening(
             onLevel: { [weak self] level in
-                guard let self else { return }
+                guard let self, self.isListening, self.microphoneRequest == request else { return }
                 self.microphoneLevel = level
                 self.updateListeningHint(level: level)
             },
             onPitch: { [weak self] midi in
-                guard let self else { return }
-                self.detectedMIDI = midi
+                guard let self, self.isListening, self.microphoneRequest == request else { return }
                 self.evaluate(midi)
             },
             onError: { [weak self] message in
-                guard let self else { return }
+                guard let self, self.microphoneRequest == request else { return }
+                self.isRequestingMicrophone = false
                 self.isListening = false
                 self.feedback = message
                 self.feedbackTone = .error
             }
         ) { [weak self] in
-            guard let self else { return }
+            guard let self, self.microphoneRequest == request else { return }
+            self.isRequestingMicrophone = false
             self.microphoneLevel = 0
             self.listeningStartedAt = ProcessInfo.processInfo.systemUptime
             self.lastPitchFeedbackTime = self.listeningStartedAt
@@ -207,10 +273,88 @@ final class PianoPractice: ObservableObject {
         }
     }
 
-    func stopListening() {
+    func stopListening(showFeedback: Bool = false) {
+        microphoneRequest += 1
         audio.stopListening()
+        isRequestingMicrophone = false
         isListening = false
         microphoneLevel = 0
+        if showFeedback {
+            feedback = "已停止真琴跟弹"
+            feedbackTone = .neutral
+        }
+    }
+
+    func stopActivities() {
+        stopListening()
+        stopDemo()
+        audio.stopPlayback()
+    }
+
+    func suspend() {
+        let wasActive = isListening || isDemonstrating || isRequestingMicrophone
+        stopActivities()
+        if wasActive {
+            feedback = "练习已暂停"
+            feedbackTone = .neutral
+        }
+    }
+
+    func setDemoBPM(_ bpm: Int) {
+        let wasPlaying = isDemonstrating
+        stopDemo()
+        demoBPM = bpm
+        if wasPlaying { startDemo() }
+    }
+
+    func startDemo() {
+        guard !isDemonstrating else { return }
+        stopListening()
+        if mode != .follow { setMode(.follow) }
+        if completed { reset() }
+        detectedMIDI = nil
+        previewMIDI = nil
+        isDemonstrating = true
+        demoStartBeat = song.start(of: currentNote)
+        demoStartedAt = ProcessInfo.processInfo.systemUptime
+        feedback = "播放示范中"
+        feedbackTone = .neutral
+        demoTask = Task { [weak self] in
+            guard let self else { return }
+            let startIndex = self.cursor
+            for index in startIndex..<self.song.notes.count {
+                guard !Task.isCancelled else { return }
+                self.cursor = index
+                let note = self.currentNote
+                self.followCurrentMeasure()
+                self.audio.play(note.midi)
+                let endBeat = self.song.start(of: note) + note.beats
+                let nextBeat = index + 1 < self.song.notes.count
+                    ? self.song.start(of: self.song.notes[index + 1]) : endBeat
+                do { try await self.sleepUntilDemoBeat(min(endBeat, nextBeat)) } catch { return }
+                self.audio.stopPlayback()
+                if nextBeat > endBeat {
+                    do { try await self.sleepUntilDemoBeat(nextBeat) } catch { return }
+                }
+            }
+            self.songFinished = true
+            self.stopDemo()
+            self.feedback = "示范结束"
+        }
+    }
+
+    private func sleepUntilDemoBeat(_ beat: Double) async throws {
+        let delay = (beat - waterfallBeat()) * 60 / Double(demoBPM)
+        try await Task.sleep(for: .seconds(max(0, delay)))
+    }
+
+    func stopDemo(showFeedback: Bool = false) {
+        guard isDemonstrating else { return }
+        demoTask?.cancel()
+        demoTask = nil
+        audio.stopPlayback()
+        isDemonstrating = false
+        if showFeedback { feedback = "示范已暂停，可以继续跟弹" }
     }
 
     private func updateListeningHint(level: Double) {
@@ -229,24 +373,28 @@ final class PianoPractice: ObservableObject {
     }
 
     private func evaluate(_ midi: Int) {
+        guard !completed else { return }
         detectedMIDI = midi
         lastPitchFeedbackTime = ProcessInfo.processInfo.systemUptime
         let expected = currentNote.midi
         guard midi == expected else {
+            lastNoteWasCorrect = false
             feedback = "听到 \(PianoPitch.name(midi)) · 谱面是 \(PianoPitch.name(expected))"
             feedbackTone = .error
             return
         }
 
         previewMIDI = nil
-        if correctNotes >= song.notes.count { return }
+        lastNoteWasCorrect = true
         correctNotes += 1
         if cursor + 1 < song.notes.count {
             cursor += 1
-            if followsScore { scorePage = currentNote.measure / 2 * 2 }
+            followCurrentMeasure()
             feedback = "正确 ✓   \(PianoPitch.name(midi))   下一音 \(PianoPitch.name(currentNote.midi))"
             feedbackTone = .correct
         } else {
+            songFinished = true
+            stopListening()
             feedback = "本曲完成 · 弹对 \(correctNotes) 个音"
             feedbackTone = .correct
         }
@@ -308,10 +456,7 @@ final class PianoAudio {
     private let sampleRate = 22_050
     private let windowSize = 2_048
     private let processingQueue = DispatchQueue(label: "com.zhangkeyou.pianopad.pitch", qos: .userInitiated)
-    private var pitchBuffer: [Float] = []
-    private var lastPitch = -1
-    private var lastPitchTime: TimeInterval = 0
-    private var lastLevelTime: TimeInterval = 0
+    private var requestID = 0
     private var startedListening = false
 
     init() {
@@ -329,40 +474,45 @@ final class PianoAudio {
         player.play()
     }
 
+    func stopPlayback() {
+        for player in players.values where player.isPlaying {
+            player.stop()
+            player.currentTime = 0
+        }
+    }
+
     func startListening(
         onLevel: @escaping (Double) -> Void,
         onPitch: @escaping (Int) -> Void,
         onError: @escaping (String) -> Void,
         onStarted: @escaping () -> Void
     ) {
-        requestMicrophone { [weak self] granted in
-            guard let self else { return }
-            guard granted else {
-                onError("未开启麦克风权限 · 请在 iPad 设置中允许录音")
-                return
+        requestID += 1
+        let request = requestID
+        AVAudioApplication.requestRecordPermission { [weak self] granted in
+            DispatchQueue.main.async {
+                guard let self, self.requestID == request else { return }
+                guard granted else {
+                    onError("未开启麦克风权限 · 请在 iPad 设置中允许录音")
+                    return
+                }
+                self.configureMicrophone(
+                    onLevel: onLevel,
+                    onPitch: onPitch,
+                    onError: onError,
+                    onStarted: onStarted
+                )
             }
-            self.configureMicrophone(
-                onLevel: onLevel,
-                onPitch: onPitch,
-                onError: onError,
-                onStarted: onStarted
-            )
         }
     }
 
     func stopListening() {
+        requestID += 1
         guard startedListening else { return }
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         try? session.setActive(false, options: .notifyOthersOnDeactivation)
         startedListening = false
-        pitchBuffer.removeAll(keepingCapacity: true)
-    }
-
-    private func requestMicrophone(_ completion: @escaping (Bool) -> Void) {
-        session.requestRecordPermission { granted in
-            DispatchQueue.main.async { completion(granted) }
-        }
     }
 
     private func configureMicrophone(
@@ -371,12 +521,14 @@ final class PianoAudio {
         onError: @escaping (String) -> Void,
         onStarted: @escaping () -> Void
     ) {
+        var installedTap = false
         do {
             try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .mixWithOthers])
             try session.setActive(true)
             let input = engine.inputNode
             let nativeFormat = input.outputFormat(forBus: 0)
-            guard nativeFormat.channelCount > 0 else {
+            guard nativeFormat.channelCount > 0, nativeFormat.sampleRate > 0 else {
+                try? session.setActive(false, options: .notifyOthersOnDeactivation)
                 onError("找不到麦克风输入，请检查 iPad 的录音权限")
                 return
             }
@@ -388,11 +540,14 @@ final class PianoAudio {
                 interleaved: false
             )!
             guard let converter = AVAudioConverter(from: nativeFormat, to: targetFormat) else {
+                try? session.setActive(false, options: .notifyOthersOnDeactivation)
                 onError("无法初始化麦克风音频格式")
                 return
             }
 
-            input.installTap(onBus: 0, bufferSize: 4_096, format: nativeFormat) { [weak self] buffer, _ in
+            let detector = PianoPitchDetector(sampleRate: sampleRate, windowSize: windowSize)
+            var lastLevelTime: TimeInterval = 0
+            input.installTap(onBus: 0, bufferSize: 2_048, format: nativeFormat) { [weak self] buffer, _ in
                 guard let self else { return }
                 let frameCapacity = AVAudioFrameCount(
                     Double(buffer.frameLength) * Double(self.sampleRate) / nativeFormat.sampleRate
@@ -419,48 +574,90 @@ final class PianoAudio {
                     let value = Double(frameSamples[index])
                     squareSum += value * value
                 }
-                let level = count > 0 ? sqrt(squareSum / Double(count)) : 0
-
-                DispatchQueue.main.async { onLevel(level) }
+                let now = ProcessInfo.processInfo.systemUptime
+                if now - lastLevelTime >= 0.12 {
+                    lastLevelTime = now
+                    let level = count > 0 ? sqrt(squareSum / Double(count)) : 0
+                    DispatchQueue.main.async { onLevel(level) }
+                }
                 self.processingQueue.async {
-                    self.appendSamples(frameSamples, onPitch: { midi in
+                    detector.appendSamples(frameSamples, onPitch: { midi in
                         DispatchQueue.main.async { onPitch(midi) }
                     })
                 }
             }
 
+            installedTap = true
             engine.prepare()
             try engine.start()
             startedListening = true
-            DispatchQueue.main.async(execute: onStarted)
+            onStarted()
         } catch {
-            engine.inputNode.removeTap(onBus: 0)
+            if installedTap { engine.inputNode.removeTap(onBus: 0) }
             engine.stop()
             try? session.setActive(false, options: .notifyOthersOnDeactivation)
             startedListening = false
             onError("麦克风无法启动 · \(error.localizedDescription)")
         }
     }
+}
 
-    private func appendSamples(_ samples: [Float], onPitch: @escaping (Int) -> Void) {
+private final class PianoPitchDetector {
+    private let sampleRate: Int
+    private let windowSize: Int
+    private var pitchBuffer: [Float] = []
+    private var previousLevel = 0.0
+    private var trough = 0.0
+    private var newAttack = false
+    private var lastPitch: Int?
+    private var candidate: Int?
+    private var candidateFrames = 0
+    private var cooldown = 0
+    private var quietFrames = 0
+
+    init(sampleRate: Int, windowSize: Int) {
+        self.sampleRate = sampleRate
+        self.windowSize = windowSize
+    }
+
+    func appendSamples(_ samples: [Float], onPitch: (Int) -> Void) {
         pitchBuffer.append(contentsOf: samples)
         while pitchBuffer.count >= windowSize {
             let frame = Array(pitchBuffer.prefix(windowSize))
-            let level = sqrt(frame.reduce(0.0) { $0 + Double($1 * $1) } / Double(windowSize))
-            if level > 0.004, let midi = estimatePitch(frame) {
-                let now = ProcessInfo.processInfo.systemUptime
-                let isNewNote = midi != lastPitch
-                let canRepeat = now - lastPitchTime > 0.42
-                if isNewNote || canRepeat {
-                    lastPitch = midi
-                    lastPitchTime = now
-                    onPitch(midi)
-                }
-            } else if level < 0.002 {
-                lastPitch = -1
-            }
-            pitchBuffer.removeFirst(windowSize / 2)
+            let hop = windowSize / 4
+            pitchBuffer.removeFirst(hop)
+            let level = sqrt(frame.suffix(hop).reduce(0.0) { $0 + Double($1 * $1) } / Double(hop))
+            if let midi = accept(frame, level: level) { onPitch(midi) }
         }
+    }
+
+    private func accept(_ frame: [Float], level: Double) -> Int? {
+        trough = min(trough, level)
+        if level > 0.0035 && level > previousLevel * 1.28 && level > trough * 1.55 { newAttack = true }
+        previousLevel = level
+        cooldown = max(0, cooldown - 1)
+        if level < 0.002 {
+            quietFrames += 1
+            if quietFrames == 3 {
+                lastPitch = nil
+                newAttack = false
+            }
+        } else {
+            quietFrames = 0
+        }
+        let midi = level >= 0.0025 ? estimatePitch(frame) : nil
+        if midi != candidate {
+            candidate = midi
+            candidateFrames = 1
+            return nil
+        }
+        candidateFrames += 1
+        guard let midi, candidateFrames >= 2, cooldown == 0, lastPitch != midi || newAttack else { return nil }
+        lastPitch = midi
+        newAttack = false
+        trough = level
+        cooldown = 4
+        return midi
     }
 
     private func estimatePitch(_ samples: [Float]) -> Int? {
@@ -484,12 +681,13 @@ final class PianoAudio {
         guard bestLag < maximumLag else { return nil }
         while bestLag < maximumLag, differences[bestLag + 1] < differences[bestLag] { bestLag += 1 }
 
-        let fractionalLag = bestLag > minimumLag && bestLag < maximumLag
-            ? Double(bestLag)
-                + (differences[bestLag - 1] - differences[bestLag + 1])
-                / (2 * (differences[bestLag - 1] - 2 * differences[bestLag] + differences[bestLag + 1]))
-            : Double(bestLag)
-        guard fractionalLag > 0 else { return nil }
+        let left = differences[bestLag - 1]
+        let middle = differences[bestLag]
+        let right = differences[min(bestLag + 1, maximumLag)]
+        let curvature = 2 * (left - 2 * middle + right)
+        let correction = bestLag < maximumLag && curvature > 0 ? (left - right) / curvature : 0
+        let fractionalLag = Double(bestLag) + correction
+        guard fractionalLag.isFinite, fractionalLag > 0 else { return nil }
         let frequency = Double(sampleRate) / fractionalLag
         let midiValue = 69 + 12 * log2(frequency / 440)
         let midi = Int(midiValue.rounded())
