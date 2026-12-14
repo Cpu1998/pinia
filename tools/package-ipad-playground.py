@@ -10,7 +10,13 @@ package = "PianoPad.swiftpm"
 
 sources = [
     ipad / "PianoPad" / filename
-    for filename in ["PianoPadApp.swift", "PianoStudioView.swift", "StudioServer.swift", "PianoMicrophone.swift"]
+    for filename in [
+        "PianoPadApp.swift",
+        "PianoStudioView.swift",
+        "StudioServer.swift",
+        "PianoMicrophone.swift",
+        "PianoPitchDetector.swift",
+    ]
 ]
 
 studio = ipad / "build" / "Studio"

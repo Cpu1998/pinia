@@ -10,6 +10,7 @@
     C00000000000000000000002 /* PianoMicrophone.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000002; };
     C00000000000000000000003 /* PianoStudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000003; };
     C00000000000000000000004 /* StudioServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000004; };
+    C00000000000000000000005 /* PianoPitchDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000005; };
 /* End PBXBuildFile section */
 /* Begin PBXFileReference section */
     B00000000000000000000001 /* Studio */ = {isa = PBXFileReference; lastKnownFileType = folder; path = build/Studio; sourceTree = "<group>"; };
@@ -17,6 +18,7 @@
     A00000000000000000000002 /* PianoMicrophone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PianoMicrophone.swift; sourceTree = "<group>"; };
     A00000000000000000000003 /* PianoStudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PianoStudioView.swift; sourceTree = "<group>"; };
     A00000000000000000000004 /* StudioServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioServer.swift; sourceTree = "<group>"; };
+    A00000000000000000000005 /* PianoPitchDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PianoPitchDetector.swift; sourceTree = "<group>"; };
     E00000000000000000000001 /* PianoPad.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PianoPad.app; sourceTree = BUILT_PRODUCTS_DIR; };
     E00000000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -25,7 +27,7 @@
 /* End PBXFrameworksBuildPhase section */
 /* Begin PBXGroup section */
     100000000000000000000001 = {isa = PBXGroup; children = (100000000000000000000002, B00000000000000000000001, 100000000000000000000005,); sourceTree = "<group>"; };
-    100000000000000000000002 /* PianoPad */ = {isa = PBXGroup; children = (A00000000000000000000001,A00000000000000000000002,A00000000000000000000003,A00000000000000000000004, E00000000000000000000002,); path = PianoPad; sourceTree = "<group>"; };
+    100000000000000000000002 /* PianoPad */ = {isa = PBXGroup; children = (A00000000000000000000001,A00000000000000000000002,A00000000000000000000003,A00000000000000000000004,A00000000000000000000005, E00000000000000000000002,); path = PianoPad; sourceTree = "<group>"; };
     100000000000000000000005 /* Products */ = {isa = PBXGroup; children = (E00000000000000000000001,); name = Products; sourceTree = "<group>"; };
 /* End PBXGroup section */
 /* Begin PBXNativeTarget section */
@@ -38,7 +40,7 @@
     F00000000000000000000003 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (D00000000000000000000001,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 /* Begin PBXSourcesBuildPhase section */
-    F00000000000000000000002 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C00000000000000000000001,C00000000000000000000002,C00000000000000000000003,C00000000000000000000004,); runOnlyForDeploymentPostprocessing = 0; };
+    F00000000000000000000002 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C00000000000000000000001,C00000000000000000000002,C00000000000000000000003,C00000000000000000000004,C00000000000000000000005,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 /* Begin XCBuildConfiguration section */
     400000000000000000000001 /* Debug project */ = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; COPY_PHASE_STRIP = NO; ENABLE_STRICT_OBJC_MSGSEND = YES; GCC_C_LANGUAGE_STANDARD = gnu17; IPHONEOS_DEPLOYMENT_TARGET = 18.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";}; name = Debug; };

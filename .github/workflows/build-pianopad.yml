@@ -34,6 +34,11 @@ jobs:
           npm run typecheck
           npm run build
 
+      - name: Test microphone pitch detection
+        run: |
+          xcrun swiftc -O ipad/PianoPad/PianoPitchDetector.swift ipad/tests/PianoPitchDetectorTests.swift -o "$RUNNER_TEMP/PianoPitchDetectorTests"
+          "$RUNNER_TEMP/PianoPitchDetectorTests"
+
       - name: Build for iPadOS devices
         run: |
           xcodebuild -version
