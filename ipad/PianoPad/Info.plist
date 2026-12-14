@@ -20,6 +20,11 @@
     <string>$(CURRENT_PROJECT_VERSION)</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
     <key>NSMicrophoneUsageDescription</key>
     <string>使用 iPad 麦克风听取钢琴单音，以判断跟弹是否正确。</string>
     <key>UILaunchScreen</key>

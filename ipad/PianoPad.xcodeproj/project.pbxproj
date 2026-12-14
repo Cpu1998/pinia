@@ -5,74 +5,18 @@
   objectVersion = 56;
   objects = {
 /* Begin PBXBuildFile section */
+    D00000000000000000000001 /* Studio in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000001; };
     C00000000000000000000001 /* PianoPadApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000001; };
-    C00000000000000000000002 /* PianoPractice.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000002; };
-    C00000000000000000000003 /* PianoPadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000003; };
-    C00000000000000000000004 /* MIDIImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000004; };
-    D00000000000000000000001 /* piano_60.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000001; };
-    D00000000000000000000002 /* piano_61.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000002; };
-    D00000000000000000000003 /* piano_62.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000003; };
-    D00000000000000000000004 /* piano_63.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000004; };
-    D00000000000000000000005 /* piano_64.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000005; };
-    D00000000000000000000006 /* piano_65.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000006; };
-    D00000000000000000000007 /* piano_66.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000007; };
-    D00000000000000000000008 /* piano_67.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000008; };
-    D00000000000000000000009 /* piano_68.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000009; };
-    D00000000000000000000010 /* piano_69.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000010; };
-    D00000000000000000000011 /* piano_70.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000011; };
-    D00000000000000000000012 /* piano_71.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000012; };
-    D00000000000000000000013 /* piano_72.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000013; };
-    D00000000000000000000014 /* piano_73.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000014; };
-    D00000000000000000000015 /* piano_74.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000015; };
-    D00000000000000000000016 /* piano_75.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000016; };
-    D00000000000000000000017 /* piano_76.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000017; };
-    D00000000000000000000018 /* piano_77.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000018; };
-    D00000000000000000000019 /* piano_78.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000019; };
-    D00000000000000000000020 /* piano_79.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000020; };
-    D00000000000000000000021 /* piano_80.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000021; };
-    D00000000000000000000022 /* piano_81.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000022; };
-    D00000000000000000000023 /* piano_82.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000023; };
-    D00000000000000000000024 /* piano_83.wav in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000024; };
-    D00000000000000000000025 /* hand_finger_1.png in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000025; };
-    D00000000000000000000026 /* hand_finger_2.png in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000026; };
-    D00000000000000000000027 /* hand_finger_3.png in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000027; };
-    D00000000000000000000028 /* hand_finger_4.png in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000028; };
-    D00000000000000000000029 /* hand_finger_5.png in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000029; };
+    C00000000000000000000002 /* PianoMicrophone.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000002; };
+    C00000000000000000000003 /* PianoStudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000003; };
+    C00000000000000000000004 /* StudioServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000004; };
 /* End PBXBuildFile section */
 /* Begin PBXFileReference section */
+    B00000000000000000000001 /* Studio */ = {isa = PBXFileReference; lastKnownFileType = folder; path = build/Studio; sourceTree = "<group>"; };
     A00000000000000000000001 /* PianoPadApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PianoPadApp.swift; sourceTree = "<group>"; };
-    A00000000000000000000002 /* PianoPractice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PianoPractice.swift; sourceTree = "<group>"; };
-    A00000000000000000000003 /* PianoPadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PianoPadView.swift; sourceTree = "<group>"; };
-    A00000000000000000000004 /* MIDIImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MIDIImport.swift; sourceTree = "<group>"; };
-    B00000000000000000000001 /* piano_60.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_60.wav; sourceTree = "<group>"; };
-    B00000000000000000000002 /* piano_61.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_61.wav; sourceTree = "<group>"; };
-    B00000000000000000000003 /* piano_62.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_62.wav; sourceTree = "<group>"; };
-    B00000000000000000000004 /* piano_63.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_63.wav; sourceTree = "<group>"; };
-    B00000000000000000000005 /* piano_64.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_64.wav; sourceTree = "<group>"; };
-    B00000000000000000000006 /* piano_65.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_65.wav; sourceTree = "<group>"; };
-    B00000000000000000000007 /* piano_66.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_66.wav; sourceTree = "<group>"; };
-    B00000000000000000000008 /* piano_67.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_67.wav; sourceTree = "<group>"; };
-    B00000000000000000000009 /* piano_68.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_68.wav; sourceTree = "<group>"; };
-    B00000000000000000000010 /* piano_69.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_69.wav; sourceTree = "<group>"; };
-    B00000000000000000000011 /* piano_70.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_70.wav; sourceTree = "<group>"; };
-    B00000000000000000000012 /* piano_71.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_71.wav; sourceTree = "<group>"; };
-    B00000000000000000000013 /* piano_72.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_72.wav; sourceTree = "<group>"; };
-    B00000000000000000000014 /* piano_73.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_73.wav; sourceTree = "<group>"; };
-    B00000000000000000000015 /* piano_74.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_74.wav; sourceTree = "<group>"; };
-    B00000000000000000000016 /* piano_75.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_75.wav; sourceTree = "<group>"; };
-    B00000000000000000000017 /* piano_76.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_76.wav; sourceTree = "<group>"; };
-    B00000000000000000000018 /* piano_77.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_77.wav; sourceTree = "<group>"; };
-    B00000000000000000000019 /* piano_78.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_78.wav; sourceTree = "<group>"; };
-    B00000000000000000000020 /* piano_79.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_79.wav; sourceTree = "<group>"; };
-    B00000000000000000000021 /* piano_80.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_80.wav; sourceTree = "<group>"; };
-    B00000000000000000000022 /* piano_81.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_81.wav; sourceTree = "<group>"; };
-    B00000000000000000000023 /* piano_82.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_82.wav; sourceTree = "<group>"; };
-    B00000000000000000000024 /* piano_83.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = piano_83.wav; sourceTree = "<group>"; };
-    B00000000000000000000025 /* hand_finger_1.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = hand_finger_1.png; sourceTree = "<group>"; };
-    B00000000000000000000026 /* hand_finger_2.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = hand_finger_2.png; sourceTree = "<group>"; };
-    B00000000000000000000027 /* hand_finger_3.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = hand_finger_3.png; sourceTree = "<group>"; };
-    B00000000000000000000028 /* hand_finger_4.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = hand_finger_4.png; sourceTree = "<group>"; };
-    B00000000000000000000029 /* hand_finger_5.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = hand_finger_5.png; sourceTree = "<group>"; };
+    A00000000000000000000002 /* PianoMicrophone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PianoMicrophone.swift; sourceTree = "<group>"; };
+    A00000000000000000000003 /* PianoStudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PianoStudioView.swift; sourceTree = "<group>"; };
+    A00000000000000000000004 /* StudioServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioServer.swift; sourceTree = "<group>"; };
     E00000000000000000000001 /* PianoPad.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PianoPad.app; sourceTree = BUILT_PRODUCTS_DIR; };
     E00000000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -80,10 +24,8 @@
     F00000000000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 /* Begin PBXGroup section */
-    100000000000000000000001 = {isa = PBXGroup; children = (100000000000000000000002, 100000000000000000000003, 100000000000000000000004, 100000000000000000000005,); sourceTree = "<group>"; };
+    100000000000000000000001 = {isa = PBXGroup; children = (100000000000000000000002, B00000000000000000000001, 100000000000000000000005,); sourceTree = "<group>"; };
     100000000000000000000002 /* PianoPad */ = {isa = PBXGroup; children = (A00000000000000000000001,A00000000000000000000002,A00000000000000000000003,A00000000000000000000004, E00000000000000000000002,); path = PianoPad; sourceTree = "<group>"; };
-    100000000000000000000003 /* Piano Sounds */ = {isa = PBXGroup; children = (B00000000000000000000001,B00000000000000000000002,B00000000000000000000003,B00000000000000000000004,B00000000000000000000005,B00000000000000000000006,B00000000000000000000007,B00000000000000000000008,B00000000000000000000009,B00000000000000000000010,B00000000000000000000011,B00000000000000000000012,B00000000000000000000013,B00000000000000000000014,B00000000000000000000015,B00000000000000000000016,B00000000000000000000017,B00000000000000000000018,B00000000000000000000019,B00000000000000000000020,B00000000000000000000021,B00000000000000000000022,B00000000000000000000023,B00000000000000000000024,); name = "Piano Sounds"; path = ../app/src/main/res/raw; sourceTree = "<group>"; };
-    100000000000000000000004 /* Hand Poses */ = {isa = PBXGroup; children = (B00000000000000000000025,B00000000000000000000026,B00000000000000000000027,B00000000000000000000028,B00000000000000000000029,); name = "Hand Poses"; path = ../app/src/main/res/drawable-nodpi; sourceTree = "<group>"; };
     100000000000000000000005 /* Products */ = {isa = PBXGroup; children = (E00000000000000000000001,); name = Products; sourceTree = "<group>"; };
 /* End PBXGroup section */
 /* Begin PBXNativeTarget section */
@@ -93,7 +35,7 @@
     200000000000000000000002 /* Project object */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600; TargetAttributes = {200000000000000000000001 = {CreatedOnToolsVersion = 16.0; }; }; }; buildConfigurationList = 300000000000000000000001; compatibilityVersion = "Xcode 16.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, zh_CN,); mainGroup = 100000000000000000000001; productRefGroup = 100000000000000000000005; projectDirPath = ""; projectRoot = ""; targets = (200000000000000000000001,); };
 /* End PBXProject section */
 /* Begin PBXResourcesBuildPhase section */
-    F00000000000000000000003 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (D00000000000000000000001,D00000000000000000000002,D00000000000000000000003,D00000000000000000000004,D00000000000000000000005,D00000000000000000000006,D00000000000000000000007,D00000000000000000000008,D00000000000000000000009,D00000000000000000000010,D00000000000000000000011,D00000000000000000000012,D00000000000000000000013,D00000000000000000000014,D00000000000000000000015,D00000000000000000000016,D00000000000000000000017,D00000000000000000000018,D00000000000000000000019,D00000000000000000000020,D00000000000000000000021,D00000000000000000000022,D00000000000000000000023,D00000000000000000000024,D00000000000000000000025,D00000000000000000000026,D00000000000000000000027,D00000000000000000000028,D00000000000000000000029,); runOnlyForDeploymentPostprocessing = 0; };
+    F00000000000000000000003 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (D00000000000000000000001,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 /* Begin PBXSourcesBuildPhase section */
     F00000000000000000000002 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C00000000000000000000001,C00000000000000000000002,C00000000000000000000003,C00000000000000000000004,); runOnlyForDeploymentPostprocessing = 0; };

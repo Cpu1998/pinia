@@ -24,7 +24,7 @@ let package = Package(
         .executableTarget(
             name: "PianoPad",
             path: "Sources",
-            resources: [.process("Resources")]
+            resources: [.copy("Resources/Studio")]
         )
     ]
 )

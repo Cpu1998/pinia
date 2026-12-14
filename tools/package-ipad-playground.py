@@ -5,22 +5,24 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 root = Path(__file__).resolve().parents[1]
 ipad = root / "ipad"
-android_resources = root / "app" / "src" / "main" / "res"
 output = ipad / "build" / "PianoPad-Playgrounds.zip"
 package = "PianoPad.swiftpm"
 
-sources = sorted((ipad / "PianoPad").glob("*.swift"))
-if not sources:
-    raise FileNotFoundError("No Swift sources found in ipad/PianoPad.")
-
-media = [android_resources / "raw" / f"piano_{midi}.wav" for midi in range(60, 84)]
-media += [
-    android_resources / "drawable-nodpi" / f"hand_finger_{finger}.png"
-    for finger in range(1, 6)
+sources = [
+    ipad / "PianoPad" / filename
+    for filename in ["PianoPadApp.swift", "PianoStudioView.swift", "StudioServer.swift", "PianoMicrophone.swift"]
 ]
+
+studio = ipad / "build" / "Studio"
+if not (studio / "index.html").is_file():
+    raise FileNotFoundError("Run npm ci and npm run build in ipad/auto-fingering first.")
 entries = [(ipad / "PlaygroundPackage.swift", f"{package}/Package.swift")]
 entries += [(source, f"{package}/Sources/{source.name}") for source in sources]
-entries += [(asset, f"{package}/Sources/Resources/{asset.name}") for asset in media]
+entries += [
+    (asset, f"{package}/Sources/Resources/Studio/{asset.relative_to(studio).as_posix()}")
+    for asset in sorted(studio.rglob("*"))
+    if asset.is_file()
+]
 
 for source, _ in entries:
     if not source.is_file():
